@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plant Disease Predictor</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Configure Tailwind for Inter font -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ensures the container takes up minimum viewport height and centers content */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc; /* Light gray background */
+        }
+        /* Custom spinner animation */
+        .spinner {
+            border-top-color: #3b82f6;
+            -webkit-animation: spin 1s ease-in-out infinite;
+            animation: spin 1s ease-in-out infinite;
+        }
+        @-webkit-keyframes spin {
+            0% { -webkit-transform: rotate(0deg); }
+            100% { -webkit-transform: rotate(360deg); }
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Card Container -->
+    <div class="w-full max-w-lg bg-white shadow-2xl rounded-xl p-8 transition-all duration-300">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-extrabold text-gray-800">Leaf Disease AI</h1>
+            <p class="text-gray-500 mt-1">Upload a leaf image to get an instant diagnosis.</p>
+        </header>
+
+        <!-- Image Upload and Preview Area -->
+        <div class="mb-6">
+            <label for="imageUpload" class="block text-sm font-medium text-gray-700 mb-2">Select Image File</label>
+            <input type="file" id="imageUpload" accept="image/*" onchange="handleFileSelect(event)" 
+                   class="block w-full text-sm text-gray-500
+                   file:mr-4 file:py-2 file:px-4
+                   file:rounded-full file:border-0
+                   file:text-sm file:font-semibold
+                   file:bg-indigo-50 file:text-indigo-600
+                   hover:file:bg-indigo-100 transition duration-150">
+        </div>
+
+        <!-- Image Preview -->
+        <div id="previewContainer" class="hidden border-2 border-dashed border-gray-300 rounded-lg p-4 mb-6">
+            <img id="imagePreview" class="max-h-64 w-full object-contain rounded-md mx-auto" alt="Image Preview">
+        </div>
+        
+        <!-- Action Button -->
+        <button id="predictButton" onclick="predictImage()" disabled
+                class="w-full py-3 px-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-md hover:bg-indigo-700 transition duration-300 disabled:bg-indigo-400 flex items-center justify-center">
+            <span id="buttonText">Predict Disease</span>
+            <div id="loadingSpinner" class="hidden w-5 h-5 border-2 border-white border-solid rounded-full spinner ml-3"></div>
+        </button>
+
+        <!-- Prediction Results and Status -->
+        <div id="resultsPanel" class="mt-6 p-5 border border-gray-200 rounded-lg bg-gray-50">
+            <h2 class="text-xl font-bold text-gray-800 mb-3 border-b pb-2">Prediction Results</h2>
+            <p id="resultStatus" class="text-gray-500 text-sm">Upload an image and click 'Predict Disease' to see the diagnosis.</p>
+            
+            <div id="predictionOutput" class="hidden mt-3">
+                <div class="flex justify-between items-center py-2 border-b">
+                    <span class="text-base font-medium text-gray-600">Predicted Class:</span>
+                    <span id="predictionClass" class="text-lg font-bold text-indigo-700"></span>
+                </div>
+                <div class="flex justify-between items-center py-2">
+                    <span class="text-base font-medium text-gray-600">Confidence Score:</span>
+                    <span id="predictionConfidence" class="text-lg font-bold text-green-600"></span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    
+    <script>
+        const predictButton = document.getElementById('predictButton');
+        const imageUpload = document.getElementById('imageUpload');
+        const imagePreview = document.getElementById('imagePreview');
+        const previewContainer = document.getElementById('previewContainer');
+        const resultsPanel = document.getElementById('resultsPanel');
+        const resultStatus = document.getElementById('resultStatus');
+        const predictionOutput = document.getElementById('predictionOutput');
+        const predictionClass = document.getElementById('predictionClass');
+        const predictionConfidence = document.getElementById('predictionConfidence');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const buttonText = document.getElementById('buttonText');
+        
+        // --- API URL ---
+        const API_URL = "http://localhost:8000/predict";
+        
+        /**
+         * Updates the UI to show the selected image and enables the predict button.
+         * @param {Event} event The change event from the file input.
+         */
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+
+            // Reset previous results
+            predictionOutput.classList.add('hidden');
+            resultStatus.textContent = 'Upload an image and click \'Predict Disease\' to see the diagnosis.';
+            resultStatus.classList.remove('text-red-500', 'text-green-600');
+            resultStatus.classList.add('text-gray-500');
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    imagePreview.src = e.target.result;
+                    previewContainer.classList.remove('hidden');
+                    predictButton.disabled = false;
+                };
+                reader.readAsDataURL(file);
+            } else {
+                previewContainer.classList.add('hidden');
+                predictButton.disabled = true;
+            }
+        }
+
+        /**
+         * Shows status messages (loading, success, or error).
+         * @param {string} type - 'loading', 'success', or 'error'.
+         * @param {string} message - The message to display.
+         */
+        function showStatusMessage(type, message) {
+            resultStatus.textContent = message;
+            resultStatus.classList.remove('text-red-500', 'text-gray-500', 'text-green-600');
+            predictionOutput.classList.add('hidden');
+
+            if (type === 'loading') {
+                resultStatus.classList.add('text-gray-500');
+                predictButton.disabled = true;
+                loadingSpinner.classList.remove('hidden');
+                buttonText.textContent = 'Analyzing...';
+            } else if (type === 'success') {
+                resultStatus.classList.add('text-green-600');
+                predictButton.disabled = false;
+                loadingSpinner.classList.add('hidden');
+                buttonText.textContent = 'Predict Disease';
+            } else if (type === 'error') {
+                resultStatus.classList.add('text-red-500');
+                predictButton.disabled = false;
+                loadingSpinner.classList.add('hidden');
+                buttonText.textContent = 'Predict Disease';
+            }
+        }
+        
+        /**
+         * Calls the FastAPI endpoint with the uploaded image file.
+         */
+        async function predictImage() {
+            const file = imageUpload.files[0];
+            if (!file) {
+                showStatusMessage('error', 'Please select an image file first.');
+                return;
+            }
+
+            showStatusMessage('loading', 'Sending image to API for prediction...');
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    body: formData,
+                });
+
+                if (!response.ok) {
+                    // Check if the API is likely down or returned a server error
+                    if (response.status === 404 || response.status === 500) {
+                        throw new Error(`API Error: The server responded with status ${response.status}. Ensure your FastAPI server is running on ${API_URL}`);
+                    }
+                    // Handle other bad responses
+                    const errorData = await response.json().catch(() => ({ detail: 'Unknown API error.' }));
+                    throw new Error(errorData.detail || 'Failed to get a valid response from the API.');
+                }
+
+                const result = await response.json();
+                
+                // Display results
+                predictionClass.textContent = result.class;
+                predictionConfidence.textContent = `${(result.confidence * 100).toFixed(2)}%`;
+
+                showStatusMessage('success', 'Prediction successful!');
+                predictionOutput.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Prediction failed:", error);
+                showStatusMessage('error', `Prediction failed. Error: ${error.message}`);
+                
+                // Add a specific hint if the server connection failed
+                if (error instanceof TypeError && error.message.includes('fetch')) {
+                     showStatusMessage('error', 'Could not connect to the API. Ensure your FastAPI server is running on http://localhost:8000.');
+                }
+            }
+        }
+    </script>
+</body>
+</html>
